@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrustHire</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#17211c;--mute:#66736c;--line:#e3e7e1;--accent:#0f766e;--soft:#e3f3ef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
+header{background:linear-gradient(135deg,#0b3b36,#0f766e);color:#fff;padding:40px 20px 72px;text-align:center}
+header h1{margin:0;font-size:2.2rem}
+header p{margin:8px 0 0;opacity:.85}
+main{max-width:760px;margin:-44px auto 40px;padding:0 16px}
+.panel,.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #0b3b3612}
+.panel{padding:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--line);background:#fff;padding:9px 16px;text-transform:capitalize}
+button.on{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input{font:inherit;flex:1;min-width:160px;padding:10px 14px;border:1px solid var(--line);border-radius:999px}
+.go{background:var(--accent);color:#fff;border:0;padding:10px 26px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.stats b{display:block;font-size:1.3rem;color:var(--accent)}
+.stats span,.mute{color:var(--mute);font-size:.85rem}
+.card{padding:16px;margin-top:12px}
+.top{display:flex;align-items:center;gap:12px}
+.avatar{width:46px;height:46px;border-radius:50%;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-weight:700}
+.badge{margin-left:auto;background:#fff3d6;color:#8a5a00;border-radius:999px;padding:5px 12px;font-size:.85rem}
+.path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:.9rem}
+.node{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 10px}
+.empty{text-align:center;padding:32px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+function Card({ me, worker, service }) {
+  return (
+    <div className="card">
+      <div className="top">
+        <div className="avatar">{worker.name[0]}</div>
+        <div>
+          <strong>{worker.name}</strong>
+          <div className="mute" style={{ textTransform: "capitalize" }}>{service}</div>
+        </div>
+        <div className="badge">{worker.mutual_count} mutual</div>
+      </div>
+      {worker.ask.map(friend => (
+        <div className="path" key={friend.id}>
+          <span className="node">{me.name}</span>→
+          <span className="node">{friend.name}</span>→
+          <span className="node">{worker.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function App() {
+  const [services, setServices] = useState([]);
+  const [service, setService] = useState("electrician");
+  const [user, setUser] = useState("1");
+  const [data, setData] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/services")
+      .then(r => r.json())
+      .then(setServices)
+      .catch(() => setMessage("Cannot reach the server. Is uvicorn running?"));
+  }, []);
+
+  async function search() {
+    setBusy(true);
+    setMessage("");
+    setData(null);
+    try {
+      const res = await fetch(`/api/recommend?user=${Number(user)}&service=${service}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(typeof json.detail === "string" ? json.detail : "Enter a valid user ID");
+      setData({ ...json, service });
+    } catch (e) {
+      setMessage(e.message);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <React.Fragment>
+      <header>
+        <h1>TrustHire</h1>
+        <p>Hire workers your own circle has already trusted</p>
+      </header>
+      <main>
+        <div className="panel">
+          <div className="chips">
+            {services.map(s => (
+              <button key={s} className={s === service ? "on" : ""} onClick={() => setService(s)}>{s}</button>
+            ))}
+          </div>
+          <div className="row">
+            <input type="number" min="1" max="1000" value={user} aria-label="Your user ID"
+              placeholder="Your user ID (1 to 1000)"
+              onChange={e => setUser(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && search()} />
+            <button className="go" onClick={search} disabled={busy}>{busy ? "Searching…" : "Find workers"}</button>
+          </div>
+        </div>
+        {message && <p className="empty">{message}</p>}
+        {data && (
+          <React.Fragment>
+            <div className="stats">
+              <div><b>{data.results.length}</b><span>workers found</span></div>
+              <div><b>{data.bfs_ms} ms</b><span>two-hop BFS</span></div>
+              <div><b>{data.naive_ms} ms</b><span>naive scan</span></div>
+            </div>
+            {data.results.map(w => <Card key={w.id} me={data.user} worker={w} service={data.service} />)}
+            {!data.results.length && <p className="empty">No {data.service} within two hops. Try another service.</p>}
+          </React.Fragment>
+        )}
+        <p className="mute" style={{ textAlign: "center" }}>Demo uses synthetic data</p>
+      </main>
+    </React.Fragment>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
